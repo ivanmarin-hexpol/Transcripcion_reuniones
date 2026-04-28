@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Transcripción de Reuniones</title>
+<style>
+:root {
+  --bg:      #0d1117;
+  --surface: #161b22;
+  --card:    #21262d;
+  --border:  #30363d;
+  --accent:  #7c3aed;
+  --accent2: #6366f1;
+  --green:   #3fb950;
+  --red:     #f85149;
+  --text:    #e6edf3;
+  --muted:   #8b949e;
+  --radius:  16px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);overscroll-behavior:none}
+
+/* ── Layout ─────────────────────────── */
+.app{max-width:600px;margin:0 auto;padding:16px;min-height:100vh;display:flex;flex-direction:column;gap:16px}
+header{text-align:center;padding:24px 0 8px}
+header h1{font-size:1.6rem;font-weight:700;letter-spacing:-.5px}
+header h1 span{background:linear-gradient(90deg,#a855f7,#6366f1);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+header p{color:var(--muted);font-size:.9rem;margin-top:6px}
+
+/* ── Cards ───────────────────────────── */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;width:100%}
+
+/* ── Mode selector ───────────────────── */
+.mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mode-btn{display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 12px;background:var(--surface);border:2px solid var(--border);border-radius:14px;color:var(--muted);cursor:pointer;transition:.2s;font-size:.85rem;font-weight:500;-webkit-tap-highlight-color:transparent}
+.mode-btn .icon{font-size:2rem}
+.mode-btn.active{border-color:var(--accent);color:var(--text);background:#1e1330}
+.mode-btn:active{transform:scale(.97)}
+
+/* ── Recording ───────────────────────── */
+#rec-panel{display:none;flex-direction:column;align-items:center;gap:20px;padding:24px}
+.pulse-ring{position:relative;width:120px;height:120px;display:flex;align-items:center;justify-content:center}
+.pulse-ring::before,.pulse-ring::after{content:'';position:absolute;border-radius:50%;background:rgba(239,68,68,.15);animation:pulse 1.6s ease-out infinite}
+.pulse-ring::after{animation-delay:.8s}
+@keyframes pulse{0%{width:120px;height:120px;opacity:1}100%{width:180px;height:180px;opacity:0}}
+.rec-btn{width:80px;height:80px;border-radius:50%;border:none;cursor:pointer;font-size:2rem;display:flex;align-items:center;justify-content:center;transition:.2s;z-index:1;position:relative;-webkit-tap-highlight-color:transparent}
+.rec-btn.idle{background:var(--accent);box-shadow:0 0 0 4px rgba(124,58,237,.3)}
+.rec-btn.recording{background:var(--red);box-shadow:0 0 0 4px rgba(248,81,73,.3);animation:recPulse 1s ease-in-out infinite}
+@keyframes recPulse{0%,100%{box-shadow:0 0 0 4px rgba(248,81,73,.3)}50%{box-shadow:0 0 0 10px rgba(248,81,73,.1)}}
+.timer{font-size:2rem;font-weight:200;letter-spacing:4px;font-variant-numeric:tabular-nums}
+.rec-hint{color:var(--muted);font-size:.8rem;text-align:center}
+
+/* ── Waveform ────────────────────────── */
+#waveform{display:flex;align-items:center;gap:2px;height:40px;width:200px;justify-content:center}
+.bar{width:3px;border-radius:3px;background:var(--accent);transition:height .08s ease;min-height:4px}
+
+/* ── Upload ──────────────────────────── */
+#upload-panel{display:none;flex-direction:column;gap:16px}
+.drop-zone{border:2px dashed var(--border);border-radius:14px;padding:36px 20px;text-align:center;cursor:pointer;transition:.2s;position:relative}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--accent);background:rgba(124,58,237,.06)}
+.drop-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.drop-zone .dz-icon{font-size:2.5rem;margin-bottom:8px}
+.drop-zone p{color:var(--muted);font-size:.9rem}
+.drop-zone .filename{color:var(--text);font-weight:500;margin-top:8px;font-size:.85rem;word-break:break-all}
+
+.btn-primary{width:100%;padding:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:12px;color:#fff;font-size:1rem;font-weight:600;cursor:pointer;transition:.2s;-webkit-tap-highlight-color:transparent}
+.btn-primary:hover{opacity:.9}
+.btn-primary:active{transform:scale(.98)}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed;transform:none}
+
+/* ── Progress ────────────────────────── */
+#progress-panel{display:none;flex-direction:column;gap:20px}
+.steps-list{display:flex;flex-direction:column;gap:10px}
+.step-item{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--surface);border-radius:10px;border:1px solid var(--border);transition:.3s}
+.step-item.active{border-color:var(--accent);background:#1e1330}
+.step-item.done{border-color:var(--green);background:#0d1f15}
+.step-icon{font-size:1.3rem;min-width:28px;text-align:center}
+.step-msg{font-size:.9rem;flex:1}
+.spinner{width:20px;height:20px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Results ─────────────────────────── */
+#results-panel{display:none;flex-direction:column;gap:16px}
+.result-tabs{display:flex;gap:4px;background:var(--surface);padding:4px;border-radius:10px}
+.tab-btn{flex:1;padding:9px 4px;border:none;background:transparent;color:var(--muted);border-radius:8px;cursor:pointer;font-size:.82rem;font-weight:500;transition:.2s;-webkit-tap-highlight-color:transparent}
+.tab-btn.active{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.tab-content{display:none}
+.tab-content.active{display:block}
+.result-text{background:var(--surface);border-radius:12px;padding:16px;max-height:400px;overflow-y:auto;font-size:.87rem;line-height:1.7;white-space:pre-wrap;word-break:break-word;color:var(--text);border:1px solid var(--border)}
+
+/* ── Cost badge ──────────────────────── */
+.cost-card{background:linear-gradient(135deg,#1a0533,#0d1f15);border:1px solid var(--accent);border-radius:14px;padding:20px}
+.cost-main{font-size:2rem;font-weight:700;letter-spacing:-1px}
+.cost-main span{font-size:1rem;color:var(--muted);font-weight:400}
+.cost-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.cost-item{background:rgba(255,255,255,.05);padding:10px 12px;border-radius:10px}
+.cost-label{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.cost-value{font-size:.95rem;font-weight:600;margin-top:2px}
+
+/* ── Notion link ─────────────────────── */
+.notion-link{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;text-decoration:none;color:var(--text);transition:.2s}
+.notion-link:hover{border-color:var(--accent);background:#1e1330}
+.notion-icon{font-size:1.5rem}
+
+/* ── Copy btn ────────────────────────── */
+.copy-bar{display:flex;justify-content:flex-end;margin-bottom:6px}
+.copy-btn{background:var(--surface);border:1px solid var(--border);color:var(--muted);padding:5px 12px;border-radius:8px;font-size:.78rem;cursor:pointer;transition:.2s;-webkit-tap-highlight-color:transparent}
+.copy-btn:hover{color:var(--text);border-color:var(--accent)}
+
+/* ── Toast ───────────────────────────── */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#3fb950;color:#000;padding:10px 20px;border-radius:24px;font-size:.85rem;font-weight:600;opacity:0;pointer-events:none;transition:opacity .3s;z-index:999}
+.toast.show{opacity:1}
+
+/* ── Reset btn ───────────────────────── */
+.btn-ghost{width:100%;padding:12px;background:transparent;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:.9rem;cursor:pointer;transition:.2s;-webkit-tap-highlight-color:transparent}
+.btn-ghost:hover{border-color:var(--accent);color:var(--text)}
+
+/* ── Error ───────────────────────────── */
+.error-box{background:#2d0d0d;border:1px solid var(--red);border-radius:12px;padding:16px;color:#fca5a5;font-size:.88rem;line-height:1.6}
+
+@media(min-width:500px){
+  .app{padding:24px 20px}
+  header h1{font-size:2rem}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <h1>🎙️ <span>Transcripción IA</span></h1>
+    <p>Graba o sube una reunión — resumen automático + Notion</p>
+  </header>
+
+  <!-- Mode selector -->
+  <div class="card" id="mode-card">
+    <div class="mode-tabs">
+      <button class="mode-btn active" id="btn-record" onclick="setMode('record')">
+        <span class="icon">🎙️</span>
+        Grabar ahora
+      </button>
+      <button class="mode-btn" id="btn-upload" onclick="setMode('upload')">
+        <span class="icon">📁</span>
+        Subir archivo
+      </button>
+    </div>
+  </div>
+
+  <!-- Recording panel -->
+  <div class="card" id="rec-panel" style="display:flex">
+    <div class="pulse-ring" id="pulse-ring" style="display:none">
+      <button class="rec-btn recording" id="stop-btn" onclick="stopRecording()">⏹️</button>
+    </div>
+    <div id="waveform"></div>
+    <div class="timer" id="timer">00:00</div>
+    <button class="rec-btn idle" id="start-btn" onclick="startRecording()">🎙️</button>
+    <p class="rec-hint" id="rec-hint">Pulsa para empezar a grabar</p>
+  </div>
+
+  <!-- Upload panel -->
+  <div class="card" id="upload-panel">
+    <label class="drop-zone" id="drop-zone">
+      <div class="dz-icon">📂</div>
+      <p>Arrastra un audio aquí o toca para seleccionar</p>
+      <p style="font-size:.75rem;margin-top:6px;color:var(--muted)">MP3 · M4A · WAV · WebM · MP4 · OGG</p>
+      <div class="filename" id="filename"></div>
+      <input type="file" id="file-input" accept="audio/*,video/webm" onchange="onFileSelected(this)">
+    </label>
+    <button class="btn-primary" id="upload-btn" onclick="submitFile()" disabled>🚀 Transcribir</button>
+  </div>
+
+  <!-- Progress panel -->
+  <div class="card" id="progress-panel">
+    <h3 style="margin-bottom:14px;font-size:1rem">Procesando...</h3>
+    <div class="steps-list" id="steps-list"></div>
+  </div>
+
+  <!-- Results panel -->
+  <div id="results-panel">
+
+    <!-- Notion link (if configured) -->
+    <a class="notion-link" id="notion-link" href="#" target="_blank" style="display:none">
+      <span class="notion-icon">📓</span>
+      <div>
+        <div style="font-weight:600;font-size:.95rem">Ver en Notion</div>
+        <div style="color:var(--muted);font-size:.8rem">Página creada automáticamente</div>
+      </div>
+      <span style="margin-left:auto;color:var(--muted)">→</span>
+    </a>
+
+    <!-- Tabs -->
+    <div class="card" style="padding:16px">
+      <div class="result-tabs">
+        <button class="tab-btn active" onclick="switchTab('summary',this)">📋 Resumen</button>
+        <button class="tab-btn" onclick="switchTab('transcript',this)">📝 Transcripción</button>
+        <button class="tab-btn" onclick="switchTab('cost',this)">💰 Coste</button>
+      </div>
+
+      <!-- Summary tab -->
+      <div class="tab-content active" id="tab-summary" style="margin-top:14px">
+        <div class="copy-bar">
+          <button class="copy-btn" onclick="copyText('summary-text')">Copiar</button>
+        </div>
+        <div class="result-text" id="summary-text"></div>
+      </div>
+
+      <!-- Transcript tab -->
+      <div class="tab-content" id="tab-transcript" style="margin-top:14px">
+        <div class="copy-bar">
+          <button class="copy-btn" onclick="copyText('transcript-text')">Copiar</button>
+        </div>
+        <div class="result-text" id="transcript-text"></div>
+      </div>
+
+      <!-- Cost tab -->
+      <div class="tab-content" id="tab-cost" style="margin-top:14px">
+        <div class="cost-card">
+          <div style="color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Coste total</div>
+          <div class="cost-main" id="cost-main">— <span>€</span></div>
+          <div class="cost-grid" id="cost-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-ghost" onclick="resetApp()">↩ Nueva grabación</button>
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" id="error-box" style="display:none"></div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── State ──────────────────────────────────────────────────────────────────
+let mode = 'record';
+let mediaRecorder = null;
+let audioChunks   = [];
+let timerInterval = null;
+let elapsed       = 0;
+let analyser      = null;
+let animFrame     = null;
+let selectedFile  = null;
+let recordedMime  = 'audio/webm';
+const BARS        = 20;
+
+// ─── Init waveform bars ──────────────────────────────────────────────────────
+const wf = document.getElementById('waveform');
+for (let i = 0; i < BARS; i++) {
+  const b = document.createElement('div');
+  b.className = 'bar';
+  b.style.height = '4px';
+  wf.appendChild(b);
+}
+
+// ─── Mode ────────────────────────────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  document.getElementById('btn-record').classList.toggle('active', m === 'record');
+  document.getElementById('btn-upload').classList.toggle('active', m === 'upload');
+  document.getElementById('rec-panel').style.display    = m === 'record' ? 'flex' : 'none';
+  document.getElementById('upload-panel').style.display = m === 'upload' ? 'flex' : 'none';
+}
+// Default: show record
+setMode('record');
+
+// ─── Recording ───────────────────────────────────────────────────────────────
+async function startRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    // Set up analyser for waveform
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 64;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+
+    // Pick best supported MIME
+    const mimes = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+    recordedMime = mimes.find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+    const opts = recordedMime ? { mimeType: recordedMime } : {};
+
+    mediaRecorder = new MediaRecorder(stream, opts);
+    audioChunks   = [];
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = onRecordingStop;
+    mediaRecorder.start(200);
+
+    // UI
+    document.getElementById('start-btn').style.display   = 'none';
+    document.getElementById('pulse-ring').style.display  = 'flex';
+    document.getElementById('waveform').style.display    = 'flex';
+    document.getElementById('rec-hint').textContent      = 'Grabando... pulsa ⏹️ para detener';
+
+    elapsed = 0;
+    timerInterval = setInterval(() => {
+      elapsed++;
+      const m = String(Math.floor(elapsed / 60)).padStart(2,'0');
+      const s = String(elapsed % 60).padStart(2,'0');
+      document.getElementById('timer').textContent = `${m}:${s}`;
+    }, 1000);
+
+    drawWave();
+  } catch(err) {
+    showError('No se pudo acceder al micrófono: ' + err.message + '\n\nAsegúrate de dar permisos al micrófono y de usar HTTPS.');
+  }
+}
+
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  mediaRecorder.stream.getTracks().forEach(t => t.stop());
+  clearInterval(timerInterval);
+  cancelAnimationFrame(animFrame);
+}
+
+function onRecordingStop() {
+  const mimeForBlob = recordedMime.split(';')[0] || 'audio/webm';
+  const blob = new Blob(audioChunks, { type: mimeForBlob });
+  uploadAudio(blob, mimeForBlob);
+}
+
+function drawWave() {
+  if (!analyser) return;
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(data);
+  const bars = wf.querySelectorAll('.bar');
+  bars.forEach((bar, i) => {
+    const val = data[Math.floor(i * data.length / BARS)] / 255;
+    bar.style.height = (4 + val * 36) + 'px';
+  });
+  animFrame = requestAnimationFrame(drawWave);
+}
+
+// ─── File upload ──────────────────────────────────────────────────────────────
+function onFileSelected(input) {
+  selectedFile = input.files[0];
+  if (selectedFile) {
+    document.getElementById('filename').textContent = selectedFile.name;
+    document.getElementById('upload-btn').disabled = false;
+  }
+}
+
+// Drag and drop
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  dz.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f) {
+    selectedFile = f;
+    document.getElementById('filename').textContent = f.name;
+    document.getElementById('upload-btn').disabled = false;
+  }
+});
+
+function submitFile() {
+  if (!selectedFile) return;
+  uploadAudio(selectedFile, selectedFile.type || 'audio/mpeg');
+}
+
+// ─── Upload + SSE ─────────────────────────────────────────────────────────────
+async function uploadAudio(blob, mimeType) {
+  showProgress();
+
+  const formData = new FormData();
+  const ext = { 'audio/webm':'.webm','audio/mp4':'.mp4','audio/m4a':'.m4a',
+                'audio/mpeg':'.mp3','audio/mp3':'.mp3','audio/wav':'.wav',
+                'audio/ogg':'.ogg','audio/aac':'.aac','audio/flac':'.flac' };
+  const filename = 'audio' + (ext[mimeType.split(';')[0]] || '.webm');
+  formData.append('audio', blob, filename);
+
+  let taskId;
+  try {
+    const res = await fetch('/api/upload', { method:'POST', body: formData });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    taskId = json.task_id;
+  } catch(e) {
+    showError('Error al subir el archivo: ' + e.message);
+    return;
+  }
+
+  // Stream progress via SSE
+  const es = new EventSource(`/api/stream/${taskId}`);
+  es.onmessage = e => {
+    const data = JSON.parse(e.data);
+    if (data.type === 'step') {
+      addStep(data);
+    } else if (data.type === 'done') {
+      es.close();
+      showResults(data.result);
+    } else if (data.type === 'error') {
+      es.close();
+      showError(data.result?.error || 'Error desconocido');
+    }
+  };
+  es.onerror = () => { es.close(); showError('Se perdió la conexión con el servidor.'); };
+}
+
+// ─── UI helpers ───────────────────────────────────────────────────────────────
+function showProgress() {
+  document.getElementById('mode-card').style.display     = 'none';
+  document.getElementById('rec-panel').style.display     = 'none';
+  document.getElementById('upload-panel').style.display  = 'none';
+  document.getElementById('results-panel').style.display = 'none';
+  document.getElementById('error-box').style.display     = 'none';
+  document.getElementById('steps-list').innerHTML        = '';
+  document.getElementById('progress-panel').style.display = 'flex';
+}
+
+const STEP_MESSAGES = {
+  upload:     'Subiendo audio a Gemini Files API',
+  wait:       'Procesando audio',
+  transcribe: 'Transcribiendo la reunión',
+  summarize:  'Generando resumen',
+  notion:     'Creando página en Notion',
+  done:       '¡Completado!',
+};
+
+function addStep(data) {
+  const list = document.getElementById('steps-list');
+  // Mark previous as done
+  list.querySelectorAll('.step-item.active').forEach(el => {
+    el.classList.replace('active','done');
+    el.querySelector('.spinner')?.remove();
+    el.insertAdjacentHTML('beforeend','<span style="color:var(--green)">✓</span>');
+  });
+
+  if (data.step === 'done') return;
+
+  const div = document.createElement('div');
+  div.className = 'step-item active';
+  div.innerHTML = `<span class="step-icon">${data.icon || '⏳'}</span>
+                   <span class="step-msg">${data.message}</span>
+                   <div class="spinner"></div>`;
+  list.appendChild(div);
+  div.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+
+function showResults(result) {
+  document.getElementById('progress-panel').style.display = 'none';
+  document.getElementById('results-panel').style.display  = 'flex';
+
+  document.getElementById('summary-text').textContent    = result.summary    || '(sin resumen)';
+  document.getElementById('transcript-text').textContent = result.transcription || '(sin transcripción)';
+
+  // Cost
+  const c = result.cost || {};
+  document.getElementById('cost-main').innerHTML =
+    `${c.eur_display || (c.eur||0).toFixed(4)} <span>€</span>`;
+  document.getElementById('cost-grid').innerHTML = `
+    <div class="cost-item">
+      <div class="cost-label">Precio USD</div>
+      <div class="cost-value">$${(c.usd||0).toFixed(6)}</div>
+    </div>
+    <div class="cost-item">
+      <div class="cost-label">Tokens entrada</div>
+      <div class="cost-value">${(c.input_tokens||0).toLocaleString()}</div>
+    </div>
+    <div class="cost-item">
+      <div class="cost-label">Tokens salida</div>
+      <div class="cost-value">${(c.output_tokens||0).toLocaleString()}</div>
+    </div>
+    <div class="cost-item">
+      <div class="cost-label">Duración audio</div>
+      <div class="cost-value">${formatSecs(c.audio_secs||0)}</div>
+    </div>
+    <div class="cost-item" style="grid-column:1/-1">
+      <div class="cost-label">Transcripción</div>
+      <div class="cost-value">${(c.chars||0).toLocaleString()} caracteres</div>
+    </div>`;
+
+  // Notion
+  if (result.notion_url) {
+    const link = document.getElementById('notion-link');
+    link.href = result.notion_url;
+    link.style.display = 'flex';
+  }
+
+  // Auto-switch to summary tab
+  switchTab('summary', document.querySelector('.tab-btn'));
+}
+
+function showError(msg) {
+  document.getElementById('progress-panel').style.display = 'none';
+  document.getElementById('mode-card').style.display      = 'block';
+  document.getElementById('error-box').style.display      = 'block';
+  document.getElementById('error-box').textContent        = '❌ ' + msg;
+  setMode(mode);
+}
+
+function resetApp() {
+  document.getElementById('results-panel').style.display  = 'none';
+  document.getElementById('error-box').style.display      = 'none';
+  document.getElementById('mode-card').style.display      = 'block';
+  document.getElementById('notion-link').style.display    = 'none';
+  document.getElementById('steps-list').innerHTML         = '';
+  document.getElementById('start-btn').style.display      = 'flex';
+  document.getElementById('pulse-ring').style.display     = 'none';
+  document.getElementById('waveform').style.display       = 'none';
+  document.getElementById('timer').textContent            = '00:00';
+  document.getElementById('rec-hint').textContent         = 'Pulsa para empezar a grabar';
+  document.getElementById('filename').textContent         = '';
+  document.getElementById('upload-btn').disabled          = true;
+  document.getElementById('file-input').value             = '';
+  selectedFile = null;
+  setMode('record');
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  (btn || document.querySelector('.tab-btn')).classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+async function copyText(id) {
+  const text = document.getElementById(id).textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('¡Copiado!');
+  } catch { showToast('No se pudo copiar'); }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function formatSecs(s) {
+  if (!s) return '—';
+  const m = Math.floor(s / 60), sec = s % 60;
+  return m > 0 ? `${m}m ${sec}s` : `${sec}s`;
+}
+</script>
+</body>
+</html>
